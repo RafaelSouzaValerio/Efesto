@@ -54,6 +54,15 @@ public static class WebConfiguration
         }
     }
 
+    internal static bool HasLocation(string configPath, string locationPath)
+    {
+        using var reader = OpenXml(configPath);
+        var root = XDocument.Load(reader).Root;
+        if (root?.Name != "configuration") throw new InvalidDataException("O web.config deve ter <configuration> como elemento raiz.");
+        return root.Elements("location").Any(location =>
+            string.Equals(((string?)location.Attribute("path"))?.Replace('\\', '/'), locationPath, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static XmlReader OpenXml(string path) => XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
 
     private static void ApplyTransform(string transformPath, string target, Action<string> log)

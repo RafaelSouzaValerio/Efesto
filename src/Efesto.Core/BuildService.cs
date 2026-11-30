@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
 
 namespace Efesto.Core;
 
@@ -83,7 +84,7 @@ public sealed class BuildService
             {
                 if (!Directory.Exists(Path.Combine(output, "bin")) || !Directory.EnumerateFiles(Path.Combine(output, "bin")).Any())
                     throw new InvalidOperationException("A compilação ASP.NET não gerou arquivos na pasta bin.");
-                CleanPublication(output);
+                CleanPublication(output, log);
             }
             cancellationToken.ThrowIfCancellationRequested();
             var destination = Path.Combine(config.DestinationPath, job.Name);
@@ -164,7 +165,7 @@ public sealed class BuildService
         foreach (var directory in Directory.EnumerateDirectories(path)) RejectTreeLinks(directory);
     }
 
-    private static void CleanPublication(string output)
+    private static void CleanPublication(string output, Action<string> log)
     {
         foreach (var name in PublishExcluded)
         {
@@ -174,6 +175,29 @@ public sealed class BuildService
         foreach (var file in Directory.GetFiles(output))
             if (Path.GetExtension(file).Equals(".sln", StringComparison.OrdinalIgnoreCase) ||
                 new[] { "app_online.htm", "app_offline.htm", "Controle de Atividades.txt", "Controle de Atividades .txt" }.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)) File.Delete(file);
+        RemoveUnconfiguredWarmup(output, log);
+    }
+
+    private static void RemoveUnconfiguredWarmup(string output, Action<string> log)
+    {
+        const string locationPath = "__alfredo/warmup.ashx";
+        var warmupFile = Path.Combine(output, locationPath);
+        if (!File.Exists(warmupFile)) return;
+
+        try
+        {
+            if (WebConfiguration.HasLocation(Path.Combine(output, "web.config"), locationPath)) return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException or InvalidDataException)
+        {
+            log($"{locationPath} mantido porque não foi possível verificar o web.config final.");
+            return;
+        }
+
+        var attributes = File.GetAttributes(warmupFile);
+        if (attributes.HasFlag(FileAttributes.ReadOnly)) File.SetAttributes(warmupFile, attributes & ~FileAttributes.ReadOnly);
+        File.Delete(warmupFile);
+        log($"{locationPath} removido da publicação porque o web.config final não declara esse caminho em <location>.");
     }
 
     private static void Promote(string staged, string destination, Action<string> log)

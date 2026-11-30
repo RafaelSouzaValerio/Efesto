@@ -56,6 +56,41 @@ public sealed class ConfigurationFeatureTests : IDisposable
         if (treatment == WebConfigMode.Copy) Assert.Equal(selectedBytes, File.ReadAllBytes(Path.Combine(result.OutputPath!, "web.config")));
     }
 
+    [Theory]
+    [InlineData("<configuration><location path='__alfredo/warmup.ashx' /></configuration>", true)]
+    [InlineData("<configuration><location path='__Alfredo\\Warmup.ashx' /></configuration>", true)]
+    [InlineData("<configuration><!-- <location path='__alfredo/warmup.ashx' /> --><location path='__alfredo/other.ashx' /></configuration>", false)]
+    [InlineData("<configuration>", true)]
+    [InlineData(null, true)]
+    public async Task PublishedWarmupIsRemovedOnlyWhenFinalConfigHasNoMatchingLocation(string? finalConfig, bool keepWarmup)
+    {
+        var config = MakeConfig(CompilationMode.AspNet, WebConfigMode.KeepOriginal);
+        var job = config.Jobs[0];
+        var sourceConfig = keepWarmup ? Original : "<configuration><location path='__alfredo/warmup.ashx' /></configuration>";
+        File.WriteAllText(Path.Combine(job.SourcePath, "web.config"), sourceConfig);
+        var sourceWarmup = Path.Combine(job.SourcePath, "__alfredo", "warmup.ashx");
+        Directory.CreateDirectory(Path.GetDirectoryName(sourceWarmup)!);
+        File.WriteAllText(sourceWarmup, "original handler");
+
+        var publishConfig = Path.Combine(root, "published.config");
+        if (finalConfig is not null) File.WriteAllText(publishConfig, finalConfig);
+        File.WriteAllText(Path.Combine(root, "aspnet_compiler.cmd"),
+            "@echo off\r\n" +
+            "mkdir \"%AC_OUTPUT%\\bin\"\r\n" +
+            "echo compiled>\"%AC_OUTPUT%\\bin\\app.dll\"\r\n" +
+            "mkdir \"%AC_OUTPUT%\\__alfredo\"\r\n" +
+            "copy \"%AC_SOURCE%\\__alfredo\\warmup.ashx\" \"%AC_OUTPUT%\\__alfredo\\warmup.ashx\" >nul\r\n" +
+            "echo other handler>\"%AC_OUTPUT%\\__alfredo\\other.ashx\"\r\n" +
+            "if exist \"%~dp0published.config\" copy \"%~dp0published.config\" \"%AC_OUTPUT%\\web.config\" >nul\r\n" +
+            "exit /b 0\r\n");
+
+        var result = await new BuildService().RunAsync(config, job, _ => { }, CancellationToken.None);
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(keepWarmup, File.Exists(Path.Combine(result.OutputPath!, "__alfredo", "warmup.ashx")));
+        Assert.True(File.Exists(Path.Combine(result.OutputPath!, "__alfredo", "other.ashx")));
+        Assert.Equal("original handler", File.ReadAllText(sourceWarmup));
+    }
+
     [Fact] public async Task FullCopyDoesNotRequireExistingWebConfig()
     {
         var config = MakeConfig(CompilationMode.CustomBatch, WebConfigMode.Copy);

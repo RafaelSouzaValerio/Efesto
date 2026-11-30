@@ -90,6 +90,7 @@ Cada escolha é salva e incluída na exportação de BAT. Configurações antiga
 - Registra os argumentos do Dev CMD e o resultado de `where aspnet_compiler` no log. Executa os mesmos parâmetros do script legado: `-nologo -p <fontes> -fixednames -f -v /<nome> <saída>`. Os caminhos são colocados entre aspas.
 - Verifica o código de saída e os arquivos de `bin`.
 - Remove da publicação as pastas auxiliares usadas pelo original: `App_Data`, `BuildProcessTemplates`, `Documentação`, `Documentacao`, `SP`, `SP_Instalacao`, `Stimul` e `Temp`; também remove `.sln`, páginas online/offline e arquivos de controle de atividades.
+- Remove `__alfredo/warmup.ashx` da publicação ASP.NET quando o `web.config` final não declara `<location path="__alfredo/warmup.ashx">`. Se o arquivo de configuração estiver ausente ou não puder ser validado, o Efesto mantém a página e registra o motivo no log.
 - Publica em `<saída>\<nome>`. Uma publicação anterior é movida para `<nome>.backup-<data>-<id>` e mantida para recuperação manual. A publicação anterior não é substituída em caso de falha ou cancelamento durante o build.
 - Se habilitado, compacta conforme o modo selecionado, com nomes exclusivos; os diretórios de saída permanecem disponíveis.
 
